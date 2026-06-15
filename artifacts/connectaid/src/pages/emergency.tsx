@@ -1,0 +1,533 @@
+import { useState, useEffect, useRef } from "react";
+import { useLocation } from "wouter";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Mic, MicOff, Send, MapPin, AlertTriangle, CheckCircle,
+  Loader2, ChevronLeft, Phone, Clock, Users, Shield,
+  Activity, Star, Navigation
+} from "lucide-react";
+import { WaveformAnimation } from "@/components/WaveformAnimation";
+import { LeafletMap } from "@/components/LeafletMap";
+import { useGeolocation } from "@/hooks/use-geolocation";
+import type { EmergencyAnalysis, Responder, Alert, Location } from "@/types/emergency";
+import { CATEGORY_ICONS, CATEGORY_COLORS, SERVICE_ICONS } from "@/types/emergency";
+
+const QUICK_TYPES = [
+  { label: "Medical", icon: "🏥" },
+  { label: "Police", icon: "👮" },
+  { label: "Fire", icon: "🔥" },
+  { label: "Road Accident", icon: "🚗" },
+  { label: "Disaster", icon: "⛈️" },
+];
+
+type Step = "input" | "analyzing" | "results";
+
+function PriorityBadge({ priority }: { priority: string }) {
+  const colors: Record<string, string> = {
+    Critical: "bg-red-500/20 text-red-400 border-red-500/50",
+    High: "bg-orange-500/20 text-orange-400 border-orange-500/50",
+    Medium: "bg-yellow-500/20 text-yellow-400 border-yellow-500/50",
+    Low: "bg-green-500/20 text-green-400 border-green-500/50",
+  };
+  return (
+    <span className={`text-xs font-bold px-2.5 py-1 rounded-full border ${colors[priority] || colors.Medium}`}>
+      {priority}
+    </span>
+  );
+}
+
+export default function Emergency() {
+  const [searchParams] = useLocation();
+  const { location, error: geoError, loading: geoLoading, permission, requestLocation } = useGeolocation();
+
+  const [step, setStep] = useState<Step>("input");
+  const [message, setMessage] = useState("");
+  const [selectedType, setSelectedType] = useState("");
+  const [isRecording, setIsRecording] = useState(false);
+  const [analysis, setAnalysis] = useState<EmergencyAnalysis | null>(null);
+  const [responders, setResponders] = useState<Responder[]>([]);
+  const [createdAlert, setCreatedAlert] = useState<Alert | null>(null);
+  const [loadingResponders, setLoadingResponders] = useState(false);
+  const [geocodedAddress, setGeocodedAddress] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const recognitionRef = useRef<any>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const type = params.get("type");
+    if (type) setSelectedType(type);
+  }, []);
+
+  useEffect(() => {
+    if (location) {
+      fetch(`/api/location/geocode?lat=${location.lat}&lng=${location.lng}`)
+        .then((r) => r.json())
+        .then((data) => setGeocodedAddress(data.formatted || ""))
+        .catch(() => {});
+    }
+  }, [location]);
+
+  const startVoice = () => {
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setError("Voice recognition not supported in this browser.");
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.lang = "en-IN";
+    recognition.onresult = (e: any) => {
+      const text = e.results[0][0].transcript;
+      setMessage((prev) => (prev ? `${prev} ${text}` : text));
+      setIsRecording(false);
+    };
+    recognition.onerror = () => setIsRecording(false);
+    recognition.onend = () => setIsRecording(false);
+    recognition.start();
+    recognitionRef.current = recognition;
+    setIsRecording(true);
+  };
+
+  const stopVoice = () => {
+    recognitionRef.current?.stop();
+    setIsRecording(false);
+  };
+
+  const handleAnalyze = async () => {
+    if (!message.trim() && !selectedType) {
+      setError("Please describe the emergency or select a type.");
+      return;
+    }
+
+    const fullMessage = selectedType && !message.trim()
+      ? `${selectedType} emergency. Please respond.`
+      : selectedType
+        ? `${selectedType} emergency: ${message}`
+        : message;
+
+    setStep("analyzing");
+    setError(null);
+
+    try {
+      const locationContext = geocodedAddress || (location ? `${location.lat},${location.lng}` : undefined);
+
+      const res = await fetch("/api/emergency/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: fullMessage, locationContext }),
+      });
+
+      if (!res.ok) throw new Error("Analysis failed");
+      const data: EmergencyAnalysis = await res.json();
+      setAnalysis(data);
+      setStep("results");
+
+      if (location) {
+        fetchResponders(data.recommendedServices, location);
+      }
+    } catch {
+      setError("Analysis failed. Please try again or call 112 directly.");
+      setStep("input");
+    }
+  };
+
+  const fetchResponders = async (services: string[], loc: Location) => {
+    setLoadingResponders(true);
+    try {
+      const all: Responder[] = [];
+      await Promise.all(
+        services.slice(0, 3).map(async (svc) => {
+          const type = svc.toLowerCase();
+          const res = await fetch(
+            `/api/emergency/responders?lat=${loc.lat}&lng=${loc.lng}&type=${encodeURIComponent(type)}`
+          );
+          if (res.ok) {
+            const data: Responder[] = await res.json();
+            all.push(...data.map((r) => ({ ...r, type: svc })));
+          }
+        })
+      );
+      all.sort((a, b) => a.distance - b.distance);
+      setResponders(all);
+    } catch {
+      setResponders([]);
+    } finally {
+      setLoadingResponders(false);
+    }
+  };
+
+  const handleCreateAlert = async () => {
+    if (!analysis || !location) return;
+
+    try {
+      const res = await fetch("/api/alerts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: `${selectedType ? selectedType + ": " : ""}${message}`,
+          category: analysis.category,
+          severity: analysis.severity,
+          priority: analysis.priority,
+          location: { ...location, address: geocodedAddress },
+          responders,
+          incidentReport: {
+            type: analysis.category,
+            severity: `${analysis.severity}/100`,
+            victims: analysis.victims,
+            requiredServices: analysis.recommendedServices,
+            assessment: analysis.assessment,
+          },
+        }),
+      });
+      if (res.ok) {
+        const alert: Alert = await res.json();
+        setCreatedAlert(alert);
+      }
+    } catch {
+      setError("Failed to create incident. Please call 112.");
+    }
+  };
+
+  const severityColor = analysis
+    ? analysis.severity >= 80
+      ? "#ef4444"
+      : analysis.severity >= 60
+        ? "#f97316"
+        : analysis.severity >= 30
+          ? "#eab308"
+          : "#22c55e"
+    : "#6b7280";
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 pt-16">
+      <div className="max-w-4xl mx-auto px-4 py-8">
+        <div className="flex items-center gap-3 mb-8">
+          <button
+            onClick={() => setStep("input")}
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <h1 className="text-2xl font-bold text-white">Report Emergency</h1>
+            <p className="text-slate-400 text-sm">
+              {step === "input" && "Describe your emergency for AI triage"}
+              {step === "analyzing" && "AI is analyzing your emergency..."}
+              {step === "results" && "Analysis complete — responders located"}
+            </p>
+          </div>
+        </div>
+
+        <AnimatePresence mode="wait">
+          {step === "input" && (
+            <motion.div
+              key="input"
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 20 }}
+              className="space-y-6"
+            >
+              <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
+                <h2 className="text-white font-semibold mb-4">Emergency Type</h2>
+                <div className="flex flex-wrap gap-2">
+                  {QUICK_TYPES.map(({ label, icon }) => (
+                    <button
+                      key={label}
+                      onClick={() => setSelectedType(selectedType === label ? "" : label)}
+                      className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all border ${
+                        selectedType === label
+                          ? "bg-red-500/20 border-red-500/50 text-red-300"
+                          : "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
+                      }`}
+                    >
+                      <span>{icon}</span>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-white font-semibold">Describe the Emergency</h2>
+                  {isRecording && <WaveformAnimation bars={6} />}
+                </div>
+
+                <textarea
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder="Describe what's happening... (e.g., 'Person collapsed and not breathing')"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-slate-500 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-red-500/50 min-h-[120px]"
+                />
+
+                <div className="flex items-center justify-between mt-4">
+                  <button
+                    onMouseDown={startVoice}
+                    onMouseUp={stopVoice}
+                    onTouchStart={startVoice}
+                    onTouchEnd={stopVoice}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all ${
+                      isRecording
+                        ? "bg-red-500/30 border border-red-500/50 text-red-300 animate-pulse"
+                        : "bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10"
+                    }`}
+                  >
+                    {isRecording ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                    {isRecording ? "Recording..." : "Hold to speak"}
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    {location ? (
+                      <span className="text-emerald-400 text-xs flex items-center gap-1">
+                        <MapPin className="w-3 h-3" /> Location ready
+                      </span>
+                    ) : (
+                      <button
+                        onClick={requestLocation}
+                        className="text-slate-400 text-xs flex items-center gap-1 hover:text-white"
+                      >
+                        <MapPin className="w-3 h-3" />
+                        {geoLoading ? "Getting location..." : "Get location"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {error && (
+                <div className="bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 text-red-400 text-sm">
+                  {error}
+                </div>
+              )}
+
+              <div className="flex gap-3">
+                <button
+                  onClick={handleAnalyze}
+                  disabled={!message.trim() && !selectedType}
+                  className="flex-1 flex items-center justify-center gap-2 bg-red-500 hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-4 rounded-xl font-semibold text-lg transition-colors"
+                >
+                  <Send className="w-5 h-5" />
+                  Analyze Emergency
+                </button>
+                <a
+                  href="tel:112"
+                  className="flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 border border-white/20 text-white px-6 py-4 rounded-xl font-semibold transition-colors"
+                >
+                  <Phone className="w-5 h-5" />
+                  Call 112
+                </a>
+              </div>
+
+              <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 text-amber-300 text-sm">
+                <AlertTriangle className="w-4 h-4 inline mr-2" />
+                For life-threatening emergencies, call <strong>112</strong> immediately.
+              </div>
+            </motion.div>
+          )}
+
+          {step === "analyzing" && (
+            <motion.div
+              key="analyzing"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="text-center py-24 space-y-6"
+            >
+              <div className="relative w-24 h-24 mx-auto">
+                <div className="absolute inset-0 rounded-full border-4 border-red-500/20" />
+                <div className="absolute inset-0 rounded-full border-t-4 border-red-500 animate-spin" />
+                <div className="absolute inset-3 rounded-full bg-red-500/10 flex items-center justify-center">
+                  <Brain className="w-8 h-8 text-red-400" />
+                </div>
+              </div>
+              <div>
+                <h2 className="text-2xl font-bold text-white mb-2">AI Analyzing Emergency</h2>
+                <p className="text-slate-400">Gemini is assessing severity and finding nearby responders...</p>
+              </div>
+              <div className="flex justify-center gap-4 text-sm text-slate-500">
+                <span className="flex items-center gap-1"><Shield className="w-4 h-4" /> Categorizing</span>
+                <span className="flex items-center gap-1"><Activity className="w-4 h-4" /> Risk assessment</span>
+                <span className="flex items-center gap-1"><MapPin className="w-4 h-4" /> Finding responders</span>
+              </div>
+            </motion.div>
+          )}
+
+          {step === "results" && analysis && (
+            <motion.div
+              key="results"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="space-y-6"
+            >
+              <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
+                <div className="flex items-start justify-between gap-4 mb-4">
+                  <div className="flex items-center gap-3">
+                    <span className="text-3xl">{CATEGORY_ICONS[analysis.category] || "🆘"}</span>
+                    <div>
+                      <h2 className="text-white font-bold text-xl">{analysis.category}</h2>
+                      <p className="text-slate-400 text-sm mt-0.5">{analysis.reason}</p>
+                    </div>
+                  </div>
+                  <PriorityBadge priority={analysis.priority} />
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+                  <div className="bg-white/5 rounded-xl p-3 text-center">
+                    <div className="text-2xl font-bold mb-0.5" style={{ color: severityColor }}>
+                      {analysis.severity}
+                    </div>
+                    <div className="text-slate-400 text-xs">Severity / 100</div>
+                  </div>
+                  <div className="bg-white/5 rounded-xl p-3 text-center">
+                    <div className="text-white font-bold text-sm">{analysis.confidence}%</div>
+                    <div className="text-slate-400 text-xs">AI Confidence</div>
+                  </div>
+                  <div className="bg-white/5 rounded-xl p-3 text-center">
+                    <div className="text-white font-bold text-sm">{analysis.estimatedResponseTime}</div>
+                    <div className="text-slate-400 text-xs">ETA</div>
+                  </div>
+                  <div className="bg-white/5 rounded-xl p-3 text-center">
+                    <div className="text-white font-bold text-sm truncate">{analysis.victims}</div>
+                    <div className="text-slate-400 text-xs">Victims</div>
+                  </div>
+                </div>
+
+                <div className="mb-4">
+                  <div className="text-slate-300 text-sm font-medium mb-2">Required Services</div>
+                  <div className="flex flex-wrap gap-2">
+                    {analysis.recommendedServices.map((svc) => (
+                      <span key={svc} className="flex items-center gap-1.5 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-slate-300">
+                        {SERVICE_ICONS[svc] || "🆘"} {svc}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="text-slate-400 text-sm bg-white/5 rounded-xl p-3">
+                  <strong className="text-slate-200">Assessment: </strong>
+                  {analysis.assessment}
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-6">
+                <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
+                  <h3 className="text-white font-semibold mb-3 flex items-center gap-2">
+                    <CheckCircle className="w-4 h-4 text-green-400" /> Immediate Actions
+                  </h3>
+                  <ul className="space-y-2">
+                    {analysis.recommendations.map((rec, i) => (
+                      <li key={i} className="text-slate-300 text-sm flex items-start gap-2">
+                        <span className="text-red-400 font-bold mt-0.5">{i + 1}.</span>
+                        {rec}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
+                  <h3 className="text-white font-semibold mb-3 flex items-center gap-2">
+                    <Shield className="w-4 h-4 text-blue-400" /> First Aid Instructions
+                  </h3>
+                  <ul className="space-y-2">
+                    {analysis.instructions.map((inst, i) => (
+                      <li key={i} className="text-slate-300 text-sm flex items-start gap-2">
+                        <span className="text-blue-400 font-bold mt-0.5">{i + 1}.</span>
+                        {inst}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              {location && (
+                <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-white font-semibold flex items-center gap-2">
+                      <Navigation className="w-4 h-4 text-emerald-400" />
+                      Nearby Responders
+                    </h3>
+                    {loadingResponders && <Loader2 className="w-4 h-4 text-slate-400 animate-spin" />}
+                  </div>
+
+                  <LeafletMap userLocation={location} responders={responders} className="mb-4" />
+
+                  <div className="space-y-3 mt-4">
+                    {responders.length === 0 && !loadingResponders && (
+                      <p className="text-slate-400 text-sm text-center py-4">
+                        No responders found nearby. Call 112 directly.
+                      </p>
+                    )}
+                    {responders.map((r, i) => (
+                      <div key={i} className="flex items-center gap-3 bg-white/5 rounded-xl p-3">
+                        <span className="text-2xl">{SERVICE_ICONS[r.type] || "📍"}</span>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-white font-medium text-sm truncate">{r.name}</div>
+                          <div className="text-slate-400 text-xs truncate">{r.address}</div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-white text-sm font-medium">{r.distance.toFixed(1)} km</div>
+                          {r.eta && <div className="text-slate-400 text-xs">{r.eta}</div>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {createdAlert ? (
+                <div className="bg-green-500/10 border border-green-500/30 rounded-2xl p-6">
+                  <div className="flex items-center gap-3 mb-2">
+                    <CheckCircle className="w-6 h-6 text-green-400" />
+                    <h3 className="text-green-400 font-bold text-lg">Incident Created</h3>
+                  </div>
+                  <p className="text-slate-300 text-sm mb-2">
+                    Incident ID: <code className="text-green-400 font-mono text-xs">{createdAlert.id}</code>
+                  </p>
+                  <p className="text-slate-400 text-sm">
+                    Your incident has been registered in the EOC dashboard. Responders can now track and update its status.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex gap-3">
+                  <button
+                    onClick={handleCreateAlert}
+                    disabled={!location}
+                    className="flex-1 flex items-center justify-center gap-2 bg-red-500 hover:bg-red-600 disabled:opacity-50 text-white px-6 py-4 rounded-xl font-semibold transition-colors"
+                  >
+                    <AlertTriangle className="w-5 h-5" />
+                    Create Incident Alert
+                  </button>
+                  <a
+                    href="tel:112"
+                    className="flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 border border-white/20 text-white px-6 py-4 rounded-xl font-semibold transition-colors"
+                  >
+                    <Phone className="w-5 h-5" />
+                    Call 112
+                  </a>
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+function Brain(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} {...props}>
+      <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
+      <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
+      <path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4" />
+      <path d="M17.599 6.5a3 3 0 0 0 .399-1.375" />
+      <path d="M6.003 5.125A3 3 0 0 0 6.401 6.5" />
+      <path d="M3.477 10.896a4 4 0 0 1 .585-.396" />
+      <path d="M19.938 10.5a4 4 0 0 1 .585.396" />
+      <path d="M6 18a4 4 0 0 1-1.967-.516" />
+      <path d="M19.967 17.484A4 4 0 0 1 18 18" />
+    </svg>
+  );
+}
