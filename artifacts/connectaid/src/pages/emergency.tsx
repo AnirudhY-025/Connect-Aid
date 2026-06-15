@@ -20,6 +20,50 @@ const QUICK_TYPES = [
   { label: "Disaster", icon: "⛈️" },
 ];
 
+const CATEGORY_KEYWORDS: Record<string, string[]> = {
+  Medical: [
+    "heart", "breathing", "breath", "unconscious", "collapsed", "collapse",
+    "bleeding", "bleed", "injury", "injured", "hurt", "pain", "sick", "illness",
+    "ambulance", "hospital", "stroke", "attack", "seizure", "overdose", "fell",
+    "fall", "faint", "dizzy", "vomit", "chest", "not moving", "not breathing",
+    "pulse", "wound", "fracture", "broken bone", "diabetic", "allergic", "choking",
+    "burn", "scald", "pregnant", "labour", "delivery", "baby",
+  ],
+  Police: [
+    "theft", "stolen", "steal", "stole", "robbery", "robbed", "rob", "burglary",
+    "burglar", "assault", "assaulted", "attack", "attacked", "fight", "knife",
+    "gun", "weapon", "harass", "harassment", "crime", "criminal", "murder",
+    "missing", "kidnap", "kidnapped", "abduct", "rape", "fraud", "scam",
+    "cheated", "domestic", "violence", "drunk", "trespassing", "break-in",
+    "broke in", "vandalism", "threat", "threatened", "stalking", "hit me",
+  ],
+  Fire: [
+    "fire", "smoke", "burning", "burn", "flames", "flame", "explosion",
+    "exploded", "blast", "gas leak", "gas smell", "on fire", "caught fire",
+    "house fire", "forest fire",
+  ],
+  "Road Accident": [
+    "accident", "crash", "crashed", "collision", "collide", "vehicle", "car",
+    "bike", "motorcycle", "truck", "bus", "auto", "hit and run", "road",
+    "traffic", "rammed", "skidded", "overturned", "fell off road",
+  ],
+  Disaster: [
+    "flood", "flooding", "flooded", "earthquake", "quake", "landslide",
+    "cyclone", "storm", "hurricane", "tornado", "building collapse",
+    "collapsed building", "tsunami", "sinkhole", "avalanche",
+  ],
+};
+
+function detectCategoryFromText(text: string): string {
+  const lower = text.toLowerCase();
+  const scores: Record<string, number> = {};
+  for (const [cat, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
+    scores[cat] = keywords.filter((kw) => lower.includes(kw)).length;
+  }
+  const best = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] > 0 ? best[0] : "";
+}
+
 type Step = "input" | "analyzing" | "results";
 
 function PriorityBadge({ priority }: { priority: string }) {
@@ -43,6 +87,8 @@ export default function Emergency() {
   const [step, setStep] = useState<Step>("input");
   const [message, setMessage] = useState("");
   const [selectedType, setSelectedType] = useState("");
+  const [autoDetected, setAutoDetected] = useState("");
+  const [userOverrode, setUserOverrode] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [analysis, setAnalysis] = useState<EmergencyAnalysis | null>(null);
   const [responders, setResponders] = useState<Responder[]>([]);
@@ -68,6 +114,26 @@ export default function Emergency() {
     }
   }, [location]);
 
+  const handleMessageChange = (text: string) => {
+    setMessage(text);
+    if (!userOverrode) {
+      const detected = detectCategoryFromText(text);
+      setAutoDetected(detected);
+      if (detected) setSelectedType(detected);
+      else if (!userOverrode) setSelectedType("");
+    }
+  };
+
+  const handleTypeClick = (label: string) => {
+    if (selectedType === label) {
+      setSelectedType("");
+      setUserOverrode(false);
+    } else {
+      setSelectedType(label);
+      setUserOverrode(true);
+    }
+  };
+
   const startVoice = () => {
     const SpeechRecognition =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -81,7 +147,13 @@ export default function Emergency() {
     recognition.lang = "en-IN";
     recognition.onresult = (e: any) => {
       const text = e.results[0][0].transcript;
-      setMessage((prev) => (prev ? `${prev} ${text}` : text));
+      const combined = message ? `${message} ${text}` : text;
+      setMessage(combined);
+      if (!userOverrode) {
+        const detected = detectCategoryFromText(combined);
+        setAutoDetected(detected);
+        if (detected) setSelectedType(detected);
+      }
       setIsRecording(false);
     };
     recognition.onerror = () => setIsRecording(false);
@@ -231,23 +303,50 @@ export default function Emergency() {
               className="space-y-6"
             >
               <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
-                <h2 className="text-white font-semibold mb-4">Emergency Type</h2>
-                <div className="flex flex-wrap gap-2">
-                  {QUICK_TYPES.map(({ label, icon }) => (
-                    <button
-                      key={label}
-                      onClick={() => setSelectedType(selectedType === label ? "" : label)}
-                      className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all border ${
-                        selectedType === label
-                          ? "bg-red-500/20 border-red-500/50 text-red-300"
-                          : "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
-                      }`}
-                    >
-                      <span>{icon}</span>
-                      {label}
-                    </button>
-                  ))}
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-white font-semibold">Emergency Type</h2>
+                  {autoDetected && !userOverrode && (
+                    <span className="flex items-center gap-1.5 text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-2.5 py-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      Auto-detected from your description
+                    </span>
+                  )}
+                  {userOverrode && selectedType && (
+                    <span className="text-xs text-slate-400">
+                      Manually selected · <button onClick={() => { setUserOverrode(false); handleMessageChange(message); }} className="text-slate-300 underline underline-offset-2 hover:text-white">reset</button>
+                    </span>
+                  )}
                 </div>
+                <div className="flex flex-wrap gap-2">
+                  {QUICK_TYPES.map(({ label, icon }) => {
+                    const isSelected = selectedType === label;
+                    const isAutoThis = autoDetected === label && !userOverrode;
+                    return (
+                      <button
+                        key={label}
+                        onClick={() => handleTypeClick(label)}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all border ${
+                          isSelected && isAutoThis
+                            ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-300 ring-1 ring-emerald-500/30"
+                            : isSelected
+                            ? "bg-red-500/20 border-red-500/50 text-red-300"
+                            : "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
+                        }`}
+                      >
+                        <span>{icon}</span>
+                        {label}
+                        {isAutoThis && isSelected && (
+                          <span className="text-[10px] bg-emerald-500/20 text-emerald-400 rounded px-1 py-0.5 leading-none">AI</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {!selectedType && !message && (
+                  <p className="text-slate-500 text-xs mt-3">
+                    Pick a type manually, or just describe the emergency below — we'll detect it automatically.
+                  </p>
+                )}
               </div>
 
               <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
@@ -258,8 +357,8 @@ export default function Emergency() {
 
                 <textarea
                   value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Describe what's happening... (e.g., 'Person collapsed and not breathing')"
+                  onChange={(e) => handleMessageChange(e.target.value)}
+                  placeholder="Describe what's happening... (e.g., 'My phone was stolen' or 'Person collapsed')"
                   className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-slate-500 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-red-500/50 min-h-[120px]"
                 />
 
