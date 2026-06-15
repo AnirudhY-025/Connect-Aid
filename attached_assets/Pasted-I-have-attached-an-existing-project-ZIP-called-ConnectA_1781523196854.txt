@@ -1,0 +1,392 @@
+I have attached an existing project ZIP called ConnectAid AI.
+
+IMPORTANT:
+
+Do NOT rebuild the application from scratch.
+
+First analyze the entire codebase and understand what is already implemented.
+
+Preserve all existing functionality.
+
+The goal is to evolve the current project into a complete AI-powered Emergency Response & Dispatch Ecosystem.
+
+====================================================
+
+PROJECT VISION
+
+ConnectAid AI is an AI-powered emergency response platform.
+
+A citizen can describe an emergency using voice or text.
+
+Example:
+
+"I met with an accident and my friend is unconscious."
+
+The platform should:
+
+1. Understand the emergency.
+2. Categorize it.
+3. Determine severity.
+4. Determine priority.
+5. Generate a structured incident report.
+6. Find the user's location.
+7. Identify required responders.
+8. Locate nearest responders.
+9. Display responders on a live map.
+10. Create a dispatch request.
+11. Track responder lifecycle.
+12. Provide responder dashboards.
+13. Maintain incident history.
+14. Provide analytics.
+
+====================================================
+
+EXPECTED FLOW
+
+Citizen
+
+↓
+
+Voice/Text Emergency Report
+
+↓
+
+AI Triage Engine
+
+↓
+
+Emergency Classification
+
+↓
+
+Severity Score
+
+↓
+
+Priority Level
+
+↓
+
+Confidence Score
+
+↓
+
+Incident Report Generation
+
+↓
+
+Required Services Detection
+
+↓
+
+Nearest Responders Search
+
+↓
+
+Auto Dispatch Creation
+
+↓
+
+Live Navigation Map
+
+↓
+
+Responder Dashboard
+
+↓
+
+Incident Lifecycle Tracking
+
+↓
+
+Resolution
+
+====================================================
+
+AI TRIAGE REQUIREMENTS
+
+The AI must convert unstructured input into structured emergency intelligence.
+
+Example:
+
+Input:
+
+"I met with an accident and my friend is unconscious."
+
+Output:
+
+{
+"category": "Road Accident",
+"severity": 95,
+"priority": "Critical",
+"confidence": 97,
+"victims": "1 unconscious person",
+"requiredServices": [
+"Hospital",
+"Ambulance",
+"Police"
+],
+"assessment": "Possible severe trauma requiring immediate intervention."
+}
+
+====================================================
+
+EMERGENCY CATEGORIES
+
+Medical Emergency
+
+Examples:
+
+* Heart attack
+* Stroke
+* Injury
+* Collapse
+* Bleeding
+
+Dispatch:
+
+* Hospital
+* Ambulance
+
+---
+
+Police Emergency
+
+Examples:
+
+* Assault
+* Robbery
+* Theft
+* Harassment
+
+Dispatch:
+
+* Police Station
+
+---
+
+Fire Emergency
+
+Examples:
+
+* Fire
+* Smoke
+* Explosion
+* Gas Leak
+
+Dispatch:
+
+* Fire Station
+* Ambulance
+
+---
+
+Road Accident
+
+Examples:
+
+* Vehicle Collision
+* Bike Accident
+
+Dispatch:
+
+* Hospital
+* Ambulance
+* Police
+
+---
+
+Disaster Emergency
+
+Examples:
+
+* Flood
+* Earthquake
+* Building Collapse
+
+Dispatch:
+
+* Multi Agency Response
+
+====================================================
+
+STRICT AI RULES
+
+Avoid categorizing incidents as "General Emergency".
+
+Only use "General Emergency" when confidence is extremely low.
+
+Always attempt to map incidents into:
+
+* Medical
+* Police
+* Fire
+* Road Accident
+* Disaster
+
+====================================================
+
+SMART RESPONDER DISPATCH
+
+The platform should automatically determine which responder units are needed.
+
+Examples:
+
+Road Accident
+
+→ Hospital
+→ Ambulance
+→ Police
+
+Fire With Injuries
+
+→ Fire Station
+→ Ambulance
+
+Domestic Violence
+
+→ Police
+→ Medical Support
+
+====================================================
+
+LIVE MAP
+
+Display:
+
+📍 User Location
+
+🏥 Hospitals
+
+🚑 Ambulances
+
+🚓 Police Stations
+
+🚒 Fire Stations
+
+Show:
+
+* Distance
+* ETA
+* Directions
+
+The map must only use real responder data.
+
+====================================================
+
+INCIDENT REPORT
+
+Generate a structured AI report:
+
+Type
+
+Severity
+
+Victims
+
+Required Services
+
+Assessment
+
+Location
+
+Timestamp
+
+This report should appear:
+
+* Emergency Page
+* Responder Dashboard
+* Incident History
+
+====================================================
+
+RESPONDER DASHBOARD (EOC)
+
+Emergency Operations Center should show:
+
+* Incoming Incidents
+* Severity
+* Priority
+* Incident Report
+* Assigned Units
+* ETA
+* Accept / Reject Actions
+
+====================================================
+
+INCIDENT LIFECYCLE
+
+Pending
+
+↓
+
+Assigned
+
+↓
+
+On The Way
+
+↓
+
+Arrived
+
+↓
+
+Resolved
+
+The lifecycle should synchronize between citizens and responders.
+
+====================================================
+
+ANALYTICS
+
+Dashboard should show:
+
+* Total Incidents
+* Active Incidents
+* Critical Incidents
+* Resolved Incidents
+* Category Distribution
+* Resolution Statistics
+
+====================================================
+
+CRITICAL REQUIREMENT
+
+If AI returns:
+
+General
+General Emergency
+Emergency Services
+
+The backend must automatically translate that into:
+
+Hospital + Police Station
+
+so that real responders are always located and the map never appears empty.
+
+====================================================
+
+IMPORTANT DEVELOPMENT RULES
+
+1. Analyze existing code before making changes.
+2. Reuse existing components.
+3. Reuse existing APIs.
+4. Reuse existing Gemini integration.
+5. Reuse existing Maps integration.
+6. Preserve existing functionality.
+7. Do not introduce breaking changes.
+8. Explain every modification before applying it.
+9. Run TypeScript checks after every major change.
+10. Ensure the project remains demo-ready at all times.
+
+Before coding:
+
+Provide:
+
+* Architecture analysis
+* Existing features
+* Missing features
+* Proposed implementation plan
+
+Then proceed incrementally.
