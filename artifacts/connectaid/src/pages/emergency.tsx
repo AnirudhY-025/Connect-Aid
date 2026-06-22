@@ -131,6 +131,8 @@ export default function Emergency() {
   const [error, setError] = useState<string | null>(null);
 
   const recognitionRef = useRef<any>(null);
+  const [interimText, setInterimText] = useState("");
+  const finalTranscriptRef = useRef("");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -167,38 +169,81 @@ export default function Emergency() {
     }
   };
 
-  const startVoice = () => {
+  const toggleVoice = () => {
+    if (isRecording) {
+      recognitionRef.current?.stop();
+      setIsRecording(false);
+      setInterimText("");
+      return;
+    }
+
     const SpeechRecognition =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      setError("Voice recognition not supported in this browser.");
+      setError("Voice recognition is not supported in this browser. Try Chrome or Edge.");
       return;
     }
+
+    finalTranscriptRef.current = message;
+
     const recognition = new SpeechRecognition();
-    recognition.continuous = false;
-    recognition.interimResults = false;
+    recognition.continuous = true;
+    recognition.interimResults = true;
     recognition.lang = "en-IN";
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      setIsRecording(true);
+      setError(null);
+    };
+
     recognition.onresult = (e: any) => {
-      const text = e.results[0][0].transcript;
-      const combined = message ? `${message} ${text}` : text;
-      setMessage(combined);
+      let interim = "";
+      let newFinal = finalTranscriptRef.current;
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const transcript = e.results[i][0].transcript;
+        if (e.results[i].isFinal) {
+          newFinal = newFinal ? `${newFinal} ${transcript}` : transcript;
+          finalTranscriptRef.current = newFinal;
+        } else {
+          interim += transcript;
+        }
+      }
+      setMessage(finalTranscriptRef.current);
+      setInterimText(interim);
       if (!userOverrode) {
+        const combined = `${finalTranscriptRef.current} ${interim}`.trim();
         const detected = detectCategoryFromText(combined);
         setAutoDetected(detected);
         if (detected) setSelectedType(detected);
       }
-      setIsRecording(false);
     };
-    recognition.onerror = () => setIsRecording(false);
-    recognition.onend = () => setIsRecording(false);
-    recognition.start();
-    recognitionRef.current = recognition;
-    setIsRecording(true);
-  };
 
-  const stopVoice = () => {
-    recognitionRef.current?.stop();
-    setIsRecording(false);
+    recognition.onerror = (e: any) => {
+      setIsRecording(false);
+      setInterimText("");
+      if (e.error === "not-allowed" || e.error === "permission-denied") {
+        setError("Microphone access denied. Please allow microphone access in your browser settings and try again.");
+      } else if (e.error === "no-speech") {
+        setError("No speech detected. Make sure your microphone is working and try again.");
+      } else if (e.error === "network") {
+        setError("Network error during speech recognition. Check your connection and try again.");
+      } else if (e.error !== "aborted") {
+        setError(`Voice recognition error: ${e.error}. Try again.`);
+      }
+    };
+
+    recognition.onend = () => {
+      setIsRecording(false);
+      setInterimText("");
+    };
+
+    try {
+      recognition.start();
+      recognitionRef.current = recognition;
+    } catch {
+      setError("Could not start voice recognition. Please try again.");
+    }
   };
 
   const handleAnalyze = async () => {
@@ -388,27 +433,40 @@ export default function Emergency() {
                   {isRecording && <WaveformAnimation bars={6} />}
                 </div>
 
-                <textarea
-                  value={message}
-                  onChange={(e) => handleMessageChange(e.target.value)}
-                  placeholder="Describe what's happening... (e.g., 'My phone was stolen' or 'Person collapsed')"
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-slate-500 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-red-500/50 min-h-[120px]"
-                />
+                <div className={`relative rounded-xl border transition-colors ${isRecording ? "border-red-500/50" : "border-white/10"}`}>
+                  <textarea
+                    value={message}
+                    onChange={(e) => handleMessageChange(e.target.value)}
+                    placeholder="Describe what's happening… (e.g., 'My phone was stolen' or 'Person collapsed')"
+                    className="w-full bg-white/5 rounded-xl px-4 py-3 text-white placeholder-slate-500 text-sm resize-none focus:outline-none min-h-[100px]"
+                  />
+                  {interimText && (
+                    <div className="px-4 pb-3 text-slate-400 text-sm italic">
+                      {interimText}
+                      <span className="inline-block w-1.5 h-4 bg-slate-400 ml-1 align-middle animate-pulse rounded-sm" />
+                    </div>
+                  )}
+                </div>
 
-                <div className="flex items-center justify-between mt-4">
+                {isRecording && (
+                  <p className="text-red-400 text-xs mt-2 flex items-center gap-1.5">
+                    <span className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                    Listening… speak clearly, then tap Stop when done
+                  </p>
+                )}
+
+                <div className="flex items-center justify-between mt-3">
                   <button
-                    onMouseDown={startVoice}
-                    onMouseUp={stopVoice}
-                    onTouchStart={startVoice}
-                    onTouchEnd={stopVoice}
+                    onClick={toggleVoice}
+                    type="button"
                     className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all ${
                       isRecording
-                        ? "bg-red-500/30 border border-red-500/50 text-red-300 animate-pulse"
+                        ? "bg-red-500/30 border border-red-500/50 text-red-300 hover:bg-red-500/40"
                         : "bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10"
                     }`}
                   >
                     {isRecording ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                    {isRecording ? "Recording..." : "Hold to speak"}
+                    {isRecording ? "Stop recording" : "Tap to speak"}
                   </button>
 
                   <div className="flex items-center gap-2">
