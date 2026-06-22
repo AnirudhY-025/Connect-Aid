@@ -1,0 +1,1 @@
+- [Clerk Auth Setup](clerk-auth.md) — Replit-managed Clerk provisioned; proxy middleware wired; dev keys show "Development mode" banner (expected, not a bug).

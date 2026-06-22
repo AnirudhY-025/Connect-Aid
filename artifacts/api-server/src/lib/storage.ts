@@ -4,7 +4,7 @@ import type { Alert, InsertAlert } from "../types/emergency.js";
 export interface IStorage {
   createAlert(alert: InsertAlert): Promise<Alert>;
   getAlert(id: string): Promise<Alert | undefined>;
-  getAllAlerts(): Promise<Alert[]>;
+  getAllAlerts(userId?: string): Promise<Alert[]>;
   updateAlertStatus(id: string, status: string): Promise<Alert | undefined>;
 }
 
@@ -36,10 +36,10 @@ export class MemStorage implements IStorage {
     return this.alerts.get(id);
   }
 
-  async getAllAlerts(): Promise<Alert[]> {
-    return [...this.alerts.values()].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+  async getAllAlerts(userId?: string): Promise<Alert[]> {
+    return [...this.alerts.values()]
+      .filter((a) => !userId || a.userId === userId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 
   async updateAlertStatus(id: string, status: string): Promise<Alert | undefined> {

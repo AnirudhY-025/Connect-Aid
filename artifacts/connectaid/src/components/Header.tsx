@@ -1,6 +1,7 @@
 import { Link, useLocation } from "wouter";
-import { Shield, AlertTriangle, BarChart3, History, Activity, Menu, X } from "lucide-react";
+import { Shield, AlertTriangle, BarChart3, History, Activity, Menu, X, LogOut, User } from "lucide-react";
 import { useState } from "react";
+import { useUser, useClerk, Show } from "@clerk/react";
 
 const NAV_ITEMS = [
   { path: "/", label: "Home", icon: Shield },
@@ -9,6 +10,59 @@ const NAV_ITEMS = [
   { path: "/dashboard", label: "Analytics", icon: BarChart3 },
   { path: "/history", label: "History", icon: History },
 ];
+
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+function UserMenu() {
+  const { user } = useUser();
+  const { signOut } = useClerk();
+  const [open, setOpen] = useState(false);
+
+  if (!user) return null;
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 transition-colors"
+      >
+        {user.imageUrl ? (
+          <img src={user.imageUrl} alt="" className="w-6 h-6 rounded-full object-cover" />
+        ) : (
+          <div className="w-6 h-6 rounded-full bg-red-500 flex items-center justify-center">
+            <User className="w-3.5 h-3.5 text-white" />
+          </div>
+        )}
+        <span className="text-sm text-slate-300 hidden sm:block max-w-[120px] truncate">
+          {user.firstName || user.emailAddresses[0]?.emailAddress?.split("@")[0] || "Account"}
+        </span>
+      </button>
+
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 mt-2 w-52 bg-slate-900 border border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden">
+            <div className="px-4 py-3 border-b border-white/5">
+              <p className="text-white text-sm font-medium truncate">
+                {user.fullName || user.firstName || "User"}
+              </p>
+              <p className="text-slate-500 text-xs truncate">
+                {user.emailAddresses[0]?.emailAddress}
+              </p>
+            </div>
+            <button
+              onClick={() => signOut({ redirectUrl: basePath || "/" })}
+              className="w-full flex items-center gap-2.5 px-4 py-3 text-sm text-slate-300 hover:text-white hover:bg-white/5 transition-colors"
+            >
+              <LogOut className="w-4 h-4 text-slate-500" />
+              Sign out
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function Header() {
   const [location] = useLocation();
@@ -46,12 +100,25 @@ export function Header() {
           })}
         </nav>
 
-        <button
-          className="md:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5"
-          onClick={() => setMenuOpen(!menuOpen)}
-        >
-          {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
+        <div className="flex items-center gap-2">
+          <Show when="signed-in">
+            <UserMenu />
+          </Show>
+          <Show when="signed-out">
+            <Link
+              href="/sign-in"
+              className="text-sm text-slate-300 hover:text-white px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 transition-colors"
+            >
+              Sign in
+            </Link>
+          </Show>
+          <button
+            className="md:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5"
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
       </div>
 
       {menuOpen && (

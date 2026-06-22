@@ -1,4 +1,5 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
+import { getAuth } from "@clerk/express";
 import { storage } from "../lib/storage.js";
 import type { InsertAlert, Responder } from "../types/emergency.js";
 
@@ -24,8 +25,20 @@ function pickDispatchTarget(category: string, responders: Responder[]): Responde
   return responders[0];
 }
 
-router.post("/alerts", async (req, res): Promise<void> => {
+function requireAuth(req: Request, res: Response, next: NextFunction): void {
+  const auth = getAuth(req);
+  const userId = auth?.sessionClaims?.userId || auth?.userId;
+  if (!userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  (req as any).userId = userId;
+  next();
+}
+
+router.post("/alerts", requireAuth, async (req: Request, res: Response): Promise<void> => {
   const body = req.body as InsertAlert;
+  const userId = (req as any).userId as string;
 
   if (!body.message || !body.category || !body.location) {
     res.status(400).json({ error: "message, category, and location are required" });
@@ -38,16 +51,17 @@ router.post("/alerts", async (req, res): Promise<void> => {
     "[dispatch] Auto-assigned nearest responder"
   );
 
-  const alert = await storage.createAlert({ ...body, dispatchedTo });
+  const alert = await storage.createAlert({ ...body, userId, dispatchedTo });
   res.status(201).json(alert);
 });
 
-router.get("/alerts", async (_req, res): Promise<void> => {
-  const alerts = await storage.getAllAlerts();
+router.get("/alerts", requireAuth, async (req: Request, res: Response): Promise<void> => {
+  const userId = (req as any).userId as string;
+  const alerts = await storage.getAllAlerts(userId);
   res.json(alerts);
 });
 
-router.get("/alerts/:id", async (req, res): Promise<void> => {
+router.get("/alerts/:id", async (req: Request, res: Response): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const alert = await storage.getAlert(raw);
   if (!alert) {
@@ -57,7 +71,7 @@ router.get("/alerts/:id", async (req, res): Promise<void> => {
   res.json(alert);
 });
 
-router.patch("/alerts/:id/status", async (req, res): Promise<void> => {
+router.patch("/alerts/:id/status", async (req: Request, res: Response): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const { status } = req.body as { status?: string };
 
