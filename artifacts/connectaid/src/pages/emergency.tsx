@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Mic, MicOff, Send, MapPin, AlertTriangle, CheckCircle,
   Loader2, ChevronLeft, Phone, Clock, Users, Shield,
-  Activity, Star, Navigation
+  Activity, Star, Navigation, Mail, MessageCircle
 } from "lucide-react";
 import { WaveformAnimation } from "@/components/WaveformAnimation";
 import { LeafletMap } from "@/components/LeafletMap";
@@ -62,6 +62,37 @@ function detectCategoryFromText(text: string): string {
   }
   const best = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
   return best && best[1] > 0 ? best[0] : "";
+}
+
+function buildDispatchMessage(
+  alert: Alert,
+  analysis: EmergencyAnalysis | null,
+  address: string
+): string {
+  const d = alert.dispatchedTo;
+  const mapsLink = `https://www.google.com/maps?q=${alert.location.lat},${alert.location.lng}`;
+  return [
+    `🚨 EMERGENCY DISPATCH — ConnectAid AI`,
+    ``,
+    `Incident ID : ${alert.id.slice(0, 8).toUpperCase()}`,
+    `Type        : ${alert.category}`,
+    `Priority    : ${alert.priority ?? "Unknown"}`,
+    ``,
+    `📍 Location  : ${address || `${alert.location.lat.toFixed(5)}, ${alert.location.lng.toFixed(5)}`}`,
+    `🗺 Maps Link  : ${mapsLink}`,
+    ``,
+    analysis ? `📋 Assessment : ${analysis.assessment}` : "",
+    analysis ? `👤 Victims    : ${analysis.victims}` : "",
+    ``,
+    d
+      ? `✅ Dispatched to: ${d.name} (${d.distance.toFixed(1)} km away, ETA ${d.eta ?? "unknown"})`
+      : "⚠ No nearby responder auto-assigned — please respond to location above.",
+    ``,
+    `Please acknowledge receipt and respond immediately.`,
+    `— ConnectAid AI Emergency System`,
+  ]
+    .filter((l) => l !== undefined)
+    .join("\n");
 }
 
 type Step = "input" | "analyzing" | "results";
@@ -729,6 +760,49 @@ export default function Emergency() {
                       No nearby responders found automatically. Please call <strong className="text-white">112</strong> directly.
                     </div>
                   )}
+
+                  {/* Send details section */}
+                  <div className="bg-white/3 px-5 py-4 border-t border-white/5">
+                    <p className="text-slate-400 text-xs font-medium uppercase tracking-wide mb-3">
+                      Send incident details to station
+                    </p>
+                    <div className="grid grid-cols-2 gap-2 mb-3">
+                      {(() => {
+                        const msg = buildDispatchMessage(createdAlert, analysis, geocodedAddress);
+                        const waPhone = createdAlert.dispatchedTo?.phone
+                          ? createdAlert.dispatchedTo.phone.replace(/\D/g, "")
+                          : "";
+                        const waUrl = waPhone
+                          ? `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`
+                          : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+                        const subject = encodeURIComponent(
+                          `🚨 Emergency Dispatch — ${createdAlert.category} [${createdAlert.id.slice(0, 8).toUpperCase()}]`
+                        );
+                        const mailUrl = `mailto:${createdAlert.dispatchedTo?.phone ? "" : ""}?subject=${subject}&body=${encodeURIComponent(msg)}`;
+                        return (
+                          <>
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center justify-center gap-2 bg-green-500/15 hover:bg-green-500/25 border border-green-500/30 text-green-300 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
+                            >
+                              <MessageCircle className="w-4 h-4" /> WhatsApp
+                            </a>
+                            <a
+                              href={mailUrl}
+                              className="flex items-center justify-center gap-2 bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
+                            >
+                              <Mail className="w-4 h-4" /> Email
+                            </a>
+                          </>
+                        );
+                      })()}
+                    </div>
+                    <p className="text-slate-600 text-[11px] text-center">
+                      Opens WhatsApp / your email app with pre-filled incident report
+                    </p>
+                  </div>
 
                   <div className="bg-white/3 px-5 py-3 border-t border-white/5 flex gap-3">
                     <a
