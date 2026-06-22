@@ -473,24 +473,39 @@ export default function Emergency() {
                   <PriorityBadge priority={analysis.priority} />
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
                   <div className="bg-white/5 rounded-xl p-3 text-center">
-                    <div className="text-2xl font-bold mb-0.5" style={{ color: severityColor }}>
-                      {analysis.severity}
-                    </div>
-                    <div className="text-slate-400 text-xs">Severity / 100</div>
+                    <div className="text-white font-bold text-sm">{analysis.estimatedResponseTime}</div>
+                    <div className="text-slate-400 text-xs mt-0.5">Response ETA</div>
                   </div>
                   <div className="bg-white/5 rounded-xl p-3 text-center">
                     <div className="text-white font-bold text-sm">{analysis.confidence}%</div>
-                    <div className="text-slate-400 text-xs">AI Confidence</div>
-                  </div>
-                  <div className="bg-white/5 rounded-xl p-3 text-center">
-                    <div className="text-white font-bold text-sm">{analysis.estimatedResponseTime}</div>
-                    <div className="text-slate-400 text-xs">ETA</div>
+                    <div className="text-slate-400 text-xs mt-0.5">AI Confidence</div>
                   </div>
                   <div className="bg-white/5 rounded-xl p-3 text-center">
                     <div className="text-white font-bold text-sm truncate">{analysis.victims}</div>
-                    <div className="text-slate-400 text-xs">Victims</div>
+                    <div className="text-slate-400 text-xs mt-0.5">Victims</div>
+                  </div>
+                </div>
+
+                <div className="mb-5">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-slate-300 text-xs font-medium">Threat Level</span>
+                    <span className="text-xs font-bold" style={{ color: severityColor }}>
+                      {analysis.priority}
+                    </span>
+                  </div>
+                  <div className="h-3 w-full bg-white/10 rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-700"
+                      style={{
+                        width: `${analysis.severity}%`,
+                        background: `linear-gradient(90deg, #22c55e, ${severityColor})`,
+                      }}
+                    />
+                  </div>
+                  <div className="flex justify-between mt-1 text-[10px] text-slate-600">
+                    <span>Low</span><span>Medium</span><span>High</span><span>Critical</span>
                   </div>
                 </div>
 
