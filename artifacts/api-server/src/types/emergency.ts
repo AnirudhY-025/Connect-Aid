@@ -12,12 +12,14 @@ export interface Responder {
   placeId: string;
   location: Location;
   phone?: string;
+  email?: string;
   rating?: number;
   priority?: number;
   hours?: string;
   dispatchStatus?: string;
   assignedService?: string;
   eta?: string;
+  isFallbackContact?: boolean;
 }
 
 export interface EmergencyAnalysis {

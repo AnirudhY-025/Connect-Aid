@@ -125,6 +125,8 @@ export default function Emergency() {
   const [responders, setResponders] = useState<Responder[]>([]);
   const [createdAlert, setCreatedAlert] = useState<Alert | null>(null);
   const [loadingResponders, setLoadingResponders] = useState(false);
+  const [manualPhone, setManualPhone] = useState("");
+  const [manualEmail, setManualEmail] = useState("");
   const [geocodedAddress, setGeocodedAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -731,7 +733,7 @@ export default function Emergency() {
                           <div className="text-slate-400 text-xs mt-0.5 mb-2 truncate">
                             {createdAlert.dispatchedTo.address}
                           </div>
-                          <div className="flex flex-wrap gap-3">
+                          <div className="flex flex-wrap gap-2">
                             <span className="flex items-center gap-1.5 bg-white/5 rounded-lg px-2.5 py-1.5 text-xs text-white font-medium">
                               <MapPin className="w-3 h-3 text-emerald-400" />
                               {createdAlert.dispatchedTo.distance.toFixed(1)} km away
@@ -743,15 +745,31 @@ export default function Emergency() {
                               </span>
                             )}
                             {createdAlert.dispatchedTo.phone && (
-                              <a
-                                href={`tel:${createdAlert.dispatchedTo.phone}`}
+                              <a href={`tel:${createdAlert.dispatchedTo.phone}`}
                                 className="flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/25 rounded-lg px-2.5 py-1.5 text-xs text-emerald-300 font-medium hover:bg-emerald-500/20 transition-colors"
                               >
                                 <Phone className="w-3 h-3" />
                                 {createdAlert.dispatchedTo.phone}
+                                {createdAlert.dispatchedTo.isFallbackContact && (
+                                  <span className="text-slate-500 font-normal ml-1">(national helpline)</span>
+                                )}
+                              </a>
+                            )}
+                            {createdAlert.dispatchedTo.email && (
+                              <a href={`mailto:${createdAlert.dispatchedTo.email}`}
+                                className="flex items-center gap-1.5 bg-blue-500/10 border border-blue-500/25 rounded-lg px-2.5 py-1.5 text-xs text-blue-300 font-medium hover:bg-blue-500/20 transition-colors"
+                              >
+                                <Mail className="w-3 h-3" />
+                                {createdAlert.dispatchedTo.email}
                               </a>
                             )}
                           </div>
+                          {createdAlert.dispatchedTo.isFallbackContact && (
+                            <p className="text-amber-400/70 text-[11px] mt-2 flex items-center gap-1">
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                              This station has no direct contact listed on OpenStreetMap. Using national helpline number.
+                            </p>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -762,47 +780,74 @@ export default function Emergency() {
                   )}
 
                   {/* Send details section */}
-                  <div className="bg-white/3 px-5 py-4 border-t border-white/5">
-                    <p className="text-slate-400 text-xs font-medium uppercase tracking-wide mb-3">
-                      Send incident details to station
-                    </p>
-                    <div className="grid grid-cols-2 gap-2 mb-3">
-                      {(() => {
-                        const msg = buildDispatchMessage(createdAlert, analysis, geocodedAddress);
-                        const waPhone = createdAlert.dispatchedTo?.phone
-                          ? createdAlert.dispatchedTo.phone.replace(/\D/g, "")
-                          : "";
-                        const waUrl = waPhone
-                          ? `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`
-                          : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-                        const subject = encodeURIComponent(
-                          `🚨 Emergency Dispatch — ${createdAlert.category} [${createdAlert.id.slice(0, 8).toUpperCase()}]`
-                        );
-                        const mailUrl = `mailto:${createdAlert.dispatchedTo?.phone ? "" : ""}?subject=${subject}&body=${encodeURIComponent(msg)}`;
-                        return (
-                          <>
-                            <a
-                              href={waUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="flex items-center justify-center gap-2 bg-green-500/15 hover:bg-green-500/25 border border-green-500/30 text-green-300 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
-                            >
-                              <MessageCircle className="w-4 h-4" /> WhatsApp
-                            </a>
-                            <a
-                              href={mailUrl}
-                              className="flex items-center justify-center gap-2 bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
-                            >
-                              <Mail className="w-4 h-4" /> Email
-                            </a>
-                          </>
-                        );
-                      })()}
-                    </div>
-                    <p className="text-slate-600 text-[11px] text-center">
-                      Opens WhatsApp / your email app with pre-filled incident report
-                    </p>
-                  </div>
+                  {(() => {
+                    const d = createdAlert.dispatchedTo;
+                    const resolvedPhone = manualPhone.trim() || (d?.isFallbackContact ? "" : d?.phone ?? "");
+                    const resolvedEmail = manualEmail.trim() || (d?.isFallbackContact ? "" : d?.email ?? "");
+                    const msg = buildDispatchMessage(createdAlert, analysis, geocodedAddress);
+                    const waNum = resolvedPhone.replace(/\D/g, "");
+                    const waUrl = waNum
+                      ? `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`
+                      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+                    const subject = encodeURIComponent(`🚨 Emergency Dispatch — ${createdAlert.category} [${createdAlert.id.slice(0, 8).toUpperCase()}]`);
+                    const mailUrl = `mailto:${resolvedEmail}?subject=${subject}&body=${encodeURIComponent(msg)}`;
+                    const noContact = !resolvedPhone && !resolvedEmail;
+                    return (
+                      <div className="bg-white/3 px-5 py-4 border-t border-white/5 space-y-3">
+                        <p className="text-slate-400 text-xs font-medium uppercase tracking-wide">
+                          Send incident details to station
+                        </p>
+
+                        {(d?.isFallbackContact || !d?.phone || !d?.email) && (
+                          <div className="space-y-2">
+                            <p className="text-slate-500 text-xs">
+                              Station contact not on OpenStreetMap. Enter their number/email to send directly:
+                            </p>
+                            <div className="flex gap-2">
+                              <input
+                                type="tel"
+                                value={manualPhone}
+                                onChange={(e) => setManualPhone(e.target.value)}
+                                placeholder="Station phone / WhatsApp"
+                                className="flex-1 bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-white/20"
+                              />
+                              <input
+                                type="email"
+                                value={manualEmail}
+                                onChange={(e) => setManualEmail(e.target.value)}
+                                placeholder="Station email (optional)"
+                                className="flex-1 bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-white/20"
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center justify-center gap-2 bg-green-500/15 hover:bg-green-500/25 border border-green-500/30 text-green-300 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
+                          >
+                            <MessageCircle className="w-4 h-4" />
+                            {waNum ? "WhatsApp" : "WhatsApp (pick contact)"}
+                          </a>
+                          <a
+                            href={mailUrl}
+                            className="flex items-center justify-center gap-2 bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
+                          >
+                            <Mail className="w-4 h-4" />
+                            {resolvedEmail ? "Email" : "Email (enter address)"}
+                          </a>
+                        </div>
+                        {noContact && (
+                          <p className="text-slate-600 text-[11px] text-center">
+                            Enter a number above or click WhatsApp to choose the contact manually
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <div className="bg-white/3 px-5 py-3 border-t border-white/5 flex gap-3">
                     <a

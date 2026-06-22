@@ -19,6 +19,12 @@ function haversine(lat1: number, lon1: number, lat2: number, lon2: number): numb
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+const FALLBACK_PHONES: Record<string, string> = {
+  hospital: "108",
+  police: "100",
+  fire_station: "101",
+};
+
 const SERVICE_AMENITIES: Record<string, string[]> = {
   hospital: ["hospital"],
   ambulance: ["hospital"],
@@ -116,9 +122,15 @@ export async function findNearbyResponders(
         phone:
           (el.tags["contact:phone"] as string) ||
           (el.tags.phone as string) ||
+          FALLBACK_PHONES[amenities[0]] ||
+          undefined,
+        email:
+          (el.tags["contact:email"] as string) ||
+          (el.tags.email as string) ||
           undefined,
         hours: (el.tags.opening_hours as string) || "24/7",
         eta: `${etaMin} min`,
+        isFallbackContact: !(el.tags["contact:phone"] || el.tags.phone || el.tags["contact:email"] || el.tags.email),
       } satisfies Responder;
     })
     .sort((a, b) => a.distance - b.distance)
