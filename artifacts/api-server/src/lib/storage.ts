@@ -22,6 +22,7 @@ export class MemStorage implements IStorage {
       priority: data.priority,
       location: data.location,
       responders: data.responders ?? [],
+      dispatchedTo: data.dispatchedTo,
       status: "active",
       statusHistory: [{ status: "active", timestamp: new Date().toISOString() }],
       incidentReport: data.incidentReport,

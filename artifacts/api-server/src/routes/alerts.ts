@@ -1,8 +1,28 @@
 import { Router, type IRouter } from "express";
 import { storage } from "../lib/storage.js";
-import type { InsertAlert } from "../types/emergency.js";
+import type { InsertAlert, Responder } from "../types/emergency.js";
 
 const router: IRouter = Router();
+
+const CATEGORY_PRIMARY_SERVICE: Record<string, string[]> = {
+  "police emergency":    ["police station"],
+  "medical emergency":  ["hospital", "ambulance"],
+  "fire emergency":     ["fire station"],
+  "road accident":      ["hospital", "ambulance", "police station"],
+  "disaster emergency": ["fire station", "hospital"],
+  "general emergency":  ["hospital", "police station"],
+};
+
+function pickDispatchTarget(category: string, responders: Responder[]): Responder | undefined {
+  if (!responders.length) return undefined;
+  const key = category.trim().toLowerCase();
+  const preferred = CATEGORY_PRIMARY_SERVICE[key] ?? [];
+  for (const svc of preferred) {
+    const match = responders.find((r) => r.type.toLowerCase().includes(svc.toLowerCase()));
+    if (match) return match;
+  }
+  return responders[0];
+}
 
 router.post("/alerts", async (req, res): Promise<void> => {
   const body = req.body as InsertAlert;
@@ -12,7 +32,13 @@ router.post("/alerts", async (req, res): Promise<void> => {
     return;
   }
 
-  const alert = await storage.createAlert(body);
+  const dispatchedTo = pickDispatchTarget(body.category, body.responders ?? []);
+  req.log.info(
+    { category: body.category, dispatchedTo: dispatchedTo?.name },
+    "[dispatch] Auto-assigned nearest responder"
+  );
+
+  const alert = await storage.createAlert({ ...body, dispatchedTo });
   res.status(201).json(alert);
 });
 

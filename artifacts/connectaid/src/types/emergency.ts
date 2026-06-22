@@ -49,6 +49,7 @@ export interface Alert {
   priority?: string;
   location: Location;
   responders: Responder[];
+  dispatchedTo?: Responder;
   status: string;
   statusHistory: { status: string; timestamp: string }[];
   incidentReport?: IncidentReport;

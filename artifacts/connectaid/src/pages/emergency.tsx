@@ -672,17 +672,78 @@ export default function Emergency() {
               </div>
 
               {createdAlert ? (
-                <div className="bg-green-500/10 border border-green-500/30 rounded-2xl p-6">
-                  <div className="flex items-center gap-3 mb-2">
-                    <CheckCircle className="w-6 h-6 text-green-400" />
-                    <h3 className="text-green-400 font-bold text-lg">Incident Created</h3>
+                <div className="rounded-2xl overflow-hidden border border-emerald-500/30">
+                  <div className="bg-emerald-500/10 px-5 py-4 flex items-center gap-3 border-b border-emerald-500/20">
+                    <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
+                    <div>
+                      <h3 className="text-emerald-400 font-bold">Alert Dispatched</h3>
+                      <p className="text-slate-400 text-xs">
+                        Incident ID: <code className="text-emerald-300 font-mono">{createdAlert.id.slice(0, 8).toUpperCase()}</code>
+                        {" · "}Tracking live in EOC Dashboard
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-slate-300 text-sm mb-2">
-                    Incident ID: <code className="text-green-400 font-mono text-xs">{createdAlert.id}</code>
-                  </p>
-                  <p className="text-slate-400 text-sm">
-                    Your incident has been registered in the EOC dashboard. Responders can now track and update its status.
-                  </p>
+
+                  {createdAlert.dispatchedTo ? (
+                    <div className="bg-white/3 px-5 py-4">
+                      <p className="text-slate-400 text-xs font-medium uppercase tracking-wide mb-3">
+                        Auto-dispatched to nearest responder
+                      </p>
+                      <div className="flex items-start gap-3">
+                        <span className="text-3xl mt-0.5 shrink-0">
+                          {SERVICE_ICONS[createdAlert.dispatchedTo.type] || "📍"}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-white font-bold text-base leading-tight">
+                            {createdAlert.dispatchedTo.name}
+                          </div>
+                          <div className="text-slate-400 text-xs mt-0.5 mb-2 truncate">
+                            {createdAlert.dispatchedTo.address}
+                          </div>
+                          <div className="flex flex-wrap gap-3">
+                            <span className="flex items-center gap-1.5 bg-white/5 rounded-lg px-2.5 py-1.5 text-xs text-white font-medium">
+                              <MapPin className="w-3 h-3 text-emerald-400" />
+                              {createdAlert.dispatchedTo.distance.toFixed(1)} km away
+                            </span>
+                            {createdAlert.dispatchedTo.eta && (
+                              <span className="flex items-center gap-1.5 bg-white/5 rounded-lg px-2.5 py-1.5 text-xs text-white font-medium">
+                                <Clock className="w-3 h-3 text-blue-400" />
+                                ETA: {createdAlert.dispatchedTo.eta}
+                              </span>
+                            )}
+                            {createdAlert.dispatchedTo.phone && (
+                              <a
+                                href={`tel:${createdAlert.dispatchedTo.phone}`}
+                                className="flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/25 rounded-lg px-2.5 py-1.5 text-xs text-emerald-300 font-medium hover:bg-emerald-500/20 transition-colors"
+                              >
+                                <Phone className="w-3 h-3" />
+                                {createdAlert.dispatchedTo.phone}
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="bg-white/3 px-5 py-4 text-slate-400 text-sm">
+                      No nearby responders found automatically. Please call <strong className="text-white">112</strong> directly.
+                    </div>
+                  )}
+
+                  <div className="bg-white/3 px-5 py-3 border-t border-white/5 flex gap-3">
+                    <a
+                      href="/responder"
+                      className="flex-1 flex items-center justify-center gap-2 bg-white/8 hover:bg-white/12 border border-white/10 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors"
+                    >
+                      <Activity className="w-4 h-4" /> Track in EOC Dashboard
+                    </a>
+                    <a
+                      href="tel:112"
+                      className="flex items-center justify-center gap-2 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors"
+                    >
+                      <Phone className="w-4 h-4" /> Call 112
+                    </a>
+                  </div>
                 </div>
               ) : (
                 <div className="flex gap-3">
@@ -692,7 +753,7 @@ export default function Emergency() {
                     className="flex-1 flex items-center justify-center gap-2 bg-red-500 hover:bg-red-600 disabled:opacity-50 text-white px-6 py-4 rounded-xl font-semibold transition-colors"
                   >
                     <AlertTriangle className="w-5 h-5" />
-                    Create Incident Alert
+                    Dispatch Nearest Responder
                   </button>
                   <a
                     href="tel:112"
