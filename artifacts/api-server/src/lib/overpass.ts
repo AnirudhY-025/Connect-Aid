@@ -1,7 +1,11 @@
 import type { Responder } from "../types/emergency.js";
 import { logger } from "./logger.js";
 
-const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
+const OVERPASS_MIRRORS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+];
 
 function haversine(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;
@@ -50,29 +54,43 @@ export async function findNearbyResponders(
 
   logger.info({ serviceType, latitude, longitude }, "[Overpass] Querying for responders");
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
-
   let elements: any[] = [];
-  try {
-    const res = await fetch(OVERPASS_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: `data=${encodeURIComponent(query)}`,
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
+  let success = false;
 
-    if (!res.ok) {
-      logger.warn({ status: res.status }, "[Overpass] Non-200 response");
-      return [];
+  for (const mirror of OVERPASS_MIRRORS) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const res = await fetch(mirror, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "Accept": "application/json",
+          "User-Agent": "ConnectAidAI/1.0 (emergency-dispatch-app)",
+        },
+        body: `data=${encodeURIComponent(query)}`,
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+
+      if (!res.ok) {
+        logger.warn({ status: res.status, mirror }, "[Overpass] Non-200, trying next mirror");
+        continue;
+      }
+
+      const data = await res.json() as { elements: any[] };
+      elements = data.elements ?? [];
+      success = true;
+      logger.info({ mirror }, "[Overpass] Success");
+      break;
+    } catch (err) {
+      clearTimeout(timeout);
+      logger.warn({ err, mirror }, "[Overpass] Mirror failed, trying next");
     }
+  }
 
-    const data = await res.json() as { elements: any[] };
-    elements = data.elements ?? [];
-  } catch (err) {
-    clearTimeout(timeout);
-    logger.error({ err }, "[Overpass] Request failed");
+  if (!success) {
+    logger.error("[Overpass] All mirrors failed");
     return [];
   }
 

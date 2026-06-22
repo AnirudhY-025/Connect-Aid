@@ -540,40 +540,121 @@ export default function Emergency() {
                 </div>
               </div>
 
-              {location && (
-                <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-white font-semibold flex items-center gap-2">
-                      <Navigation className="w-4 h-4 text-emerald-400" />
-                      Nearby Responders
-                    </h3>
-                    {loadingResponders && <Loader2 className="w-4 h-4 text-slate-400 animate-spin" />}
-                  </div>
-
-                  <LeafletMap userLocation={location} responders={responders} className="mb-4" />
-
-                  <div className="space-y-3 mt-4">
-                    {responders.length === 0 && !loadingResponders && (
-                      <p className="text-slate-400 text-sm text-center py-4">
-                        No responders found nearby. Call 112 directly.
-                      </p>
-                    )}
-                    {responders.map((r, i) => (
-                      <div key={i} className="flex items-center gap-3 bg-white/5 rounded-xl p-3">
-                        <span className="text-2xl">{SERVICE_ICONS[r.type] || "📍"}</span>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-white font-medium text-sm truncate">{r.name}</div>
-                          <div className="text-slate-400 text-xs truncate">{r.address}</div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <div className="text-white text-sm font-medium">{r.distance.toFixed(1)} km</div>
-                          {r.eta && <div className="text-slate-400 text-xs">{r.eta}</div>}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+              <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-white font-semibold flex items-center gap-2">
+                    <Navigation className="w-4 h-4 text-emerald-400" />
+                    Nearby Responders
+                  </h3>
+                  {loadingResponders && (
+                    <span className="flex items-center gap-1.5 text-slate-400 text-xs">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Locating...
+                    </span>
+                  )}
                 </div>
-              )}
+
+                {!location ? (
+                  <div className="text-center py-6 text-slate-400 text-sm">
+                    <MapPin className="w-6 h-6 mx-auto mb-2 opacity-50" />
+                    Enable location to find nearby hospitals, police &amp; fire stations.
+                  </div>
+                ) : (
+                  <>
+                    <LeafletMap userLocation={location} responders={responders} className="mb-5" />
+
+                    {responders.length === 0 && !loadingResponders ? (
+                      <div className="text-center py-5 text-slate-400 text-sm">
+                        <MapPin className="w-5 h-5 mx-auto mb-1.5 opacity-40" />
+                        No responders found nearby. Call <strong className="text-white">112</strong> directly.
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {(() => {
+                          const maxDist = Math.max(...responders.map((r) => r.distance), 1);
+                          const TYPE_COLORS: Record<string, string> = {
+                            Hospital: "text-blue-400 bg-blue-500/10 border-blue-500/20",
+                            Ambulance: "text-blue-400 bg-blue-500/10 border-blue-500/20",
+                            "Police Station": "text-yellow-400 bg-yellow-500/10 border-yellow-500/20",
+                            "Fire Station": "text-orange-400 bg-orange-500/10 border-orange-500/20",
+                          };
+                          const BAR_COLORS: Record<string, string> = {
+                            Hospital: "bg-blue-500",
+                            Ambulance: "bg-blue-500",
+                            "Police Station": "bg-yellow-500",
+                            "Fire Station": "bg-orange-500",
+                          };
+                          return responders.map((r, i) => {
+                            const barPct = Math.max(8, Math.round((1 - r.distance / maxDist) * 100));
+                            const typeColor = TYPE_COLORS[r.type] || "text-slate-300 bg-white/5 border-white/10";
+                            const barColor = BAR_COLORS[r.type] || "bg-slate-500";
+                            const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${r.location.lat},${r.location.lng}`;
+                            return (
+                              <div key={i} className="bg-white/5 border border-white/8 rounded-xl p-4 hover:bg-white/8 transition-colors">
+                                <div className="flex items-start gap-3">
+                                  <span className="text-2xl mt-0.5 shrink-0">{SERVICE_ICONS[r.type] || "📍"}</span>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                                      <span className="text-white font-semibold text-sm leading-tight">{r.name}</span>
+                                      <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${typeColor}`}>
+                                        {r.type}
+                                      </span>
+                                      {i === 0 && (
+                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+                                          Nearest
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-slate-400 text-xs mb-2 truncate">{r.address}</div>
+
+                                    <div className="flex items-center gap-2 mb-2">
+                                      <div className="flex-1 h-1.5 bg-white/10 rounded-full overflow-hidden">
+                                        <div
+                                          className={`h-full rounded-full ${barColor} transition-all`}
+                                          style={{ width: `${barPct}%` }}
+                                        />
+                                      </div>
+                                      <span className="text-white font-bold text-sm tabular-nums shrink-0">
+                                        {r.distance.toFixed(1)} km
+                                      </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-3 flex-wrap">
+                                      {r.eta && (
+                                        <span className="flex items-center gap-1 text-xs text-slate-400">
+                                          <Clock className="w-3 h-3" /> {r.eta} away
+                                        </span>
+                                      )}
+                                      {r.hours && (
+                                        <span className="text-xs text-slate-500">{r.hours}</span>
+                                      )}
+                                      {r.phone && (
+                                        <a
+                                          href={`tel:${r.phone}`}
+                                          className="text-xs text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
+                                        >
+                                          <Phone className="w-3 h-3" /> {r.phone}
+                                        </a>
+                                      )}
+                                      <a
+                                        href={mapsUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1 ml-auto"
+                                      >
+                                        <Navigation className="w-3 h-3" /> Directions
+                                      </a>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          });
+                        })()}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
 
               {createdAlert ? (
                 <div className="bg-green-500/10 border border-green-500/30 rounded-2xl p-6">
